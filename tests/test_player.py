@@ -382,6 +382,53 @@ except player.PlayerError:
 class TGstPlayer(TPlayer, TPlayerMixin):
     NAME = "gstbe"
 
+    def test_seek_with_pitch_plugin(self):
+        from gi.repository import Gst
+        from quodlibet.plugins import Plugin
+
+        if not Gst.ElementFactory.find("pitch"):
+            self.skipTest("GStreamer pitch element missing")
+
+        from quodlibet.ext.gstreamer.pitch import Pitch
+
+        plugin = Plugin(Pitch)
+        song = AudioFile({"~filename": get_data_path("silence-44-s.flac")})
+        song.sanitize()
+
+        settings = (
+            (0.75, 1.0, 1.0),
+            (1.5, 1.0, 1.0),
+            (1.5, 0.8, 1.0),
+            (1.0, 1.0, 1.2),
+        )
+        for rate, tempo, pitch in settings:
+            with self.subTest(rate=rate, tempo=tempo, pitch=pitch):
+                config.set("plugins", "pitch_rate", rate)
+                config.set("plugins", "pitch_tempo", tempo)
+                config.set("plugins", "pitch_pitch", pitch)
+                self.player.plugin_enable(plugin)
+                try:
+                    self.player.go_to(song)
+                    self.player.sync(1)
+                    self.assertAlmostEqual(self.player.playback_rate, rate * tempo)
+
+                    self.player.seek(1000)
+                    self.player.sync(1)
+                    element = self.player.bin.get_property("audio-sink").get_by_name(
+                        "pitch"
+                    )
+                    pad = element.get_static_pad("sink")
+                    segment = pad.get_sticky_event(Gst.EventType.SEGMENT, 0)
+                    start = segment.parse_segment().start
+                    self.assertAlmostEqual(start / Gst.SECOND, 1.0, places=3)
+                    self.assertAlmostEqual(
+                        self.player.get_position() / 1000, 1.0, places=2
+                    )
+                finally:
+                    self.player.stop()
+                    self.player.plugin_disable(plugin)
+                self.assertEqual(self.player.playback_rate, 1.0)
+
     def test_can_play_uri_gst(self):
         assert not self.player.can_play_uri("")
         assert self.player.can_play_uri("file://")

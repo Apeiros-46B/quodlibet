@@ -198,6 +198,26 @@ class TMPRIS(PluginTestCase):
         self._wait()
         assert app.player.volume == 0.25
 
+    def test_playback_rate_property(self):
+        prop = self._prop()
+        player_iface = "org.mpris.MediaPlayer2.Player"
+        subscription = prop.connect_to_signal("PropertiesChanged", self._reply)
+        try:
+            app.player.playback_rate = 1.5
+            app.player.playback_rate_range = (0.5, 2.0)
+            app.player.emit("playback-rate-changed")
+            iface, changed, invalidated = self._wait()
+            assert iface == player_iface
+            assert not invalidated
+            assert changed == {"Rate": 1.5, "MinimumRate": 0.5, "MaximumRate": 2.0}
+
+            prop.Get(
+                player_iface, "Rate", reply_handler=self._reply, error_handler=self._error
+            )
+            assert self._wait() == (1.5,)
+        finally:
+            subscription.remove()
+
     def test_metadata(self):
         args = {"reply_handler": self._reply, "error_handler": self._error}
         piface = "org.mpris.MediaPlayer2.Player"

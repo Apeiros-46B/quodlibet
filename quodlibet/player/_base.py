@@ -61,6 +61,8 @@ class BasePlayer(GObject.GObject, Equalizer):
 
     song = None
     info = None
+    playback_rate = 1.0
+    playback_rate_range = (1.0, 1.0)
 
     # if the current song couldn't be played because of an error
     # gets reset automatically after 'song-ended' gets emitted
@@ -76,6 +78,7 @@ class BasePlayer(GObject.GObject, Equalizer):
         "song-started": (GObject.SignalFlags.RUN_LAST, None, (object,)),
         "song-ended": (GObject.SignalFlags.RUN_LAST, None, (object, bool)),
         "seek": (GObject.SignalFlags.RUN_LAST, None, (object, int)),
+        "playback-rate-changed": (GObject.SignalFlags.RUN_LAST, None, ()),
         "paused": (GObject.SignalFlags.RUN_LAST, None, ()),
         "unpaused": (GObject.SignalFlags.RUN_LAST, None, ()),
         # Signal error (song, PlayerError)

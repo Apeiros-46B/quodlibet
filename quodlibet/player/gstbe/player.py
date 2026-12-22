@@ -269,8 +269,9 @@ class Seeker:
             # While we are actively seeking return the last wanted position.
             # query_position() returns 0 while in this state
             ok, p = self._playbin.query_position(Gst.Format.TIME)
-            if ok:
-                p //= Gst.MSECOND
+            if ok and p >= 0:
+                # The pitch element reports position in its output timeline.
+                p = int(p * self._player.playback_rate / Gst.MSECOND)
                 # During stream seeking querying the position fails.
                 # Better return the last valid one instead of 0.
                 self._last_position = p
@@ -322,12 +323,14 @@ class Seeker:
                         del self._seek_requests[:]
 
     def _set_position(self, song, pos):
+        # The pitch element converts the downstream seek target to track time.
+        output_pos = round(pos * Gst.MSECOND / self._player.playback_rate)
         event = Gst.Event.new_seek(
             1.0,
             Gst.Format.TIME,
             Gst.SeekFlags.FLUSH,
             Gst.SeekType.SET,
-            pos * Gst.MSECOND,
+            output_pos,
             Gst.SeekType.NONE,
             0,
         )
@@ -585,6 +588,7 @@ class GStreamerPlayer(BasePlayer, GStreamerPluginHandler):
         if self.song:
             self._set_uri(self.song("~uri"))
 
+        self._update_playback_rate()
         return True
 
     def _set_uri(self, uri: str) -> None:
@@ -628,6 +632,31 @@ class GStreamerPlayer(BasePlayer, GStreamerPluginHandler):
         self._int_vol_element = None
         self._ext_mute_element = None
         self._eq_element = None
+        self._update_playback_rate()
+
+    def _update_playback_rate(self):
+        pitch = self._get_active_plugin_element("pitch") if self.bin else None
+        if pitch is None:
+            rate = 1.0
+            limits = (1.0, 1.0)
+        else:
+            rate = pitch.get_property("rate") * pitch.get_property("tempo")
+            rate_spec = pitch.find_property("rate")
+            tempo_spec = pitch.find_property("tempo")
+            limits = (
+                rate_spec.minimum * tempo_spec.minimum,
+                rate_spec.maximum * tempo_spec.maximum,
+            )
+
+        if (rate, limits) != (self.playback_rate, self.playback_rate_range):
+            self.playback_rate = rate
+            self.playback_rate_range = limits
+            self.emit("playback-rate-changed")
+
+    def _queue_update(self, plugin):
+        super()._queue_update(plugin)
+        if plugin.PLUGIN_ID == "pitch":
+            self._update_playback_rate()
 
     def _rebuild_pipeline(self):
         """If a pipeline is active, rebuild it and restore vol, position etc"""
@@ -692,10 +721,10 @@ class GStreamerPlayer(BasePlayer, GStreamerPluginHandler):
             print_d(f"State requested: {Gst.Element.state_get_name(state)}")
             self.bin.set_state(state)
         elif message.type == Gst.MessageType.DURATION_CHANGED:
-            if self.song.fill_length:
+            if self.song and self.song.fill_length:
                 ok, p = self.bin.query_duration(Gst.Format.TIME)
-                if ok:
-                    p /= float(Gst.SECOND)
+                if ok and p >= 0:
+                    p = p * self.playback_rate / Gst.SECOND
                     self.song["~#length"] = p
                     librarian.changed([self.song])
 

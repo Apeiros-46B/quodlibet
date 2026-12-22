@@ -120,6 +120,9 @@ value="false"/>
 
         self.__lsig = app.librarian.connect("changed", self.__library_changed)
         self.__vsig = app.player.connect("notify::volume", self.__volume_changed)
+        self.__rate_sig = app.player.connect(
+            "playback-rate-changed", self.__rate_changed
+        )
         self.__seek_sig = app.player.connect("seek", self.__seeked)
 
     def remove_from_connection(self, *arg, **kwargs):
@@ -131,6 +134,7 @@ value="false"/>
         player_options.disconnect(self.__single_id)
         app.librarian.disconnect(self.__lsig)
         app.player.disconnect(self.__vsig)
+        app.player.disconnect(self.__rate_sig)
         app.player.disconnect(self.__seek_sig)
 
         if self.__cover is not None:
@@ -140,6 +144,11 @@ value="false"/>
 
     def __volume_changed(self, *args):
         self.emit_properties_changed(self.PLAYER_IFACE, ["Volume"])
+
+    def __rate_changed(self, *args):
+        self.emit_properties_changed(
+            self.PLAYER_IFACE, ["Rate", "MinimumRate", "MaximumRate"]
+        )
 
     def __repeat_changed(self, *args):
         self.emit_properties_changed(self.PLAYER_IFACE, ["LoopStatus"])
@@ -396,7 +405,7 @@ value="false"/>
                     return "Track"
                 return "Playlist"
             if name == "Rate":
-                return 1.0
+                return player.playback_rate
             if name == "Shuffle":
                 return player_options.shuffle
             if name == "Metadata":
@@ -407,9 +416,9 @@ value="false"/>
             if name == "Position":
                 return player.get_position() * 1000
             if name == "MinimumRate":
-                return 1.0
+                return player.playback_rate_range[0]
             if name == "MaximumRate":
-                return 1.0
+                return player.playback_rate_range[1]
             if name == "CanGoNext":
                 return True
             if name == "CanGoPrevious":

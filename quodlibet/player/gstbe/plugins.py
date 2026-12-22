@@ -63,6 +63,12 @@ class GStreamerPluginHandler(PluginHandler):
         """Call on pipeline destruction to remove element references"""
         self.__elements.clear()
 
+    def _get_active_plugin_element(self, plugin_id):
+        for plugin, element in self.__elements.items():
+            if plugin.PLUGIN_ID == plugin_id:
+                return element
+        return None
+
     def _get_plugin_elements(self):
         """Return a list of plugin elements"""
         for plugin in self.__plugins:
